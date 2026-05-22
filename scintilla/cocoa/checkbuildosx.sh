@@ -1,5 +1,6 @@
 # Script to build Scintilla for macOS with most supported build files.
 # Current directory should be scintilla/cocoa before running.
+# Supports Apple Silicon (M1/M2/M3) ARM64 and Intel x86_64 via universal binaries.
 
 cd ../..
 
@@ -10,33 +11,41 @@ echo Unit tests
 
 cd scintilla/test/unit
 make clean
-make test
+# Build universal binary on macOS (arm64 + x86_64)
+if [ "$(uname -m)" = "arm64" ] || [ "$(uname -s)" = "Darwin" ]; then
+    make CXXFLAGS="-arch arm64 -arch x86_64" test
+else
+    make test
+fi
 cd ../../..
 
 # ************************************************************
-# Target 2: build framework and test app with Xcode targeting macOS 10.n with n from 9 to 5
-# Only SDK versions that are installed will be built
-# Clean both then build both -- if perform clean in ScintillaTest, also cleans ScintillaFramework
-# which can cause double build
+# Target 2: build framework and test app with Xcode
+# Builds universal binary (arm64 + x86_64) targeting macOS 11.0+
+# Required for native Apple Silicon (M1/M2/M3) support
 
 echo Building Cocoa-native ScintillaFramework and ScintillaTest
-for sdk in macosx10.15 macosx10.14
+
+# Determine available SDKs, prefer modern ones for M1 support
+ARCHS_FLAGS="ARCHS=arm64\ x86_64 ONLY_ACTIVE_ARCH=NO"
+
+# Try modern SDKs first (required for ARM64 native support), then fall back
+for sdk in macosx macosx14.0 macosx13.0 macosx12.0 macosx11.0
 do
-    xcodebuild -showsdks | grep $sdk
-    if [ "$(xcodebuild -showsdks | grep $sdk)" != "" ]
+    xcodebuild -showsdks | grep -q "${sdk}$" || [ "$sdk" = "macosx" ]
+    if xcodebuild -showsdks 2>/dev/null | grep -q "${sdk}$" || [ "$sdk" = "macosx" ]
     then
-        echo Building with $sdk
+        echo Building with SDK: $sdk
         cd scintilla/cocoa/ScintillaFramework
         xcodebuild clean
         cd ../ScintillaTest
         xcodebuild clean
         cd ../ScintillaFramework
-        xcodebuild -sdk $sdk
+        xcodebuild -sdk $sdk ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO
         cd ../ScintillaTest
-        xcodebuild -sdk $sdk
+        xcodebuild -sdk $sdk ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO
         cd ../../..
-    else
-        echo Warning $sdk not available
+        break
     fi
 done
 
@@ -50,14 +59,14 @@ cd scintilla/qt
 cd ScintillaEditBase
 qmake -spec macx-xcode
 xcodebuild clean
-xcodebuild
+xcodebuild ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO
 cd ..
 
 cd ScintillaEdit
 python3 WidgetGen.py
 qmake -spec macx-xcode
 xcodebuild clean
-xcodebuild
+xcodebuild ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO
 cd ..
 
 cd ../..

@@ -12,6 +12,9 @@ ifeq ($(shell uname),Darwin)
 # On macOS (detected with Darwin uname) always use clang as g++ is old version
 CLANG = 1
 USELIBCPP = 1
+# Build universal binary (arm64 + x86_64) for Apple Silicon M1/M2/M3 support
+CXXFLAGS += -arch arm64 -arch x86_64
+LDFLAGS += -arch arm64 -arch x86_64
 endif
 endif
 
